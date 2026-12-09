@@ -1,0 +1,28 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Helper: Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Mechanics folder (KTP & Selfies)
+    match /mechanics/{uid}/{allPaths=**} {
+      // User can upload their own docs; Only user or admin can read.
+      allow read: if isAuthenticated() && (request.auth.uid == uid ||
+                  firestore.get(/databases/(default)/documents/mechanics/$(request.auth.uid)).data.role == 'admin');
+      allow write: if isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Chat Media
+    match /chats/{bookingId}/{allPaths=**} {
+      // Allow read/write if the user is part of the booking.
+      // Note: This requires a cross-service look-up which is possible in Rules.
+      allow read, write: if isAuthenticated() &&
+        (firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.mechanicId == request.auth.uid ||
+         firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid ||
+         firestore.get(/databases/(default)/documents/mechanics/$(request.auth.uid)).data.role == 'admin');
+    }
+  }
+}
